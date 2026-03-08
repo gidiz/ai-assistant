@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
@@ -55,6 +56,37 @@ class TestChatEndpoint(unittest.TestCase):
             json={"message": "hello", "messages": [{"role": "user", "content": "x"}]},
         )
         self.assertEqual(resp.status_code, 422)
+
+    def test_openai_provider_sends_system_prompt_first(self):
+        os.environ["AI_PROVIDER"] = "openai"
+        os.environ["OPENAI_API_KEY"] = "test-key"
+        os.environ["AI_SYSTEM_PROMPT"] = "SYSTEM: behave"
+
+        captured: dict[str, object] = {}
+
+        def fake_create_chat_completion(**kwargs):
+            captured.update(kwargs)
+            return ("ok", "mock-model")
+
+        with mock.patch(
+            "app.services.chat_service.create_chat_completion",
+            side_effect=fake_create_chat_completion,
+        ):
+            resp = self.client.post("/chat", json={"message": "hello"})
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["provider"], "openai")
+        self.assertEqual(data["reply"], "ok")
+        self.assertEqual(data["model"], "mock-model")
+
+        sent_messages = captured["messages"]
+        self.assertIsInstance(sent_messages, list)
+        self.assertGreaterEqual(len(sent_messages), 2)
+        self.assertEqual(sent_messages[0]["role"], "system")
+        self.assertEqual(sent_messages[0]["content"], "SYSTEM: behave")
+        self.assertEqual(sent_messages[1]["role"], "user")
+        self.assertEqual(sent_messages[1]["content"], "hello")
 
 
 if __name__ == "__main__":

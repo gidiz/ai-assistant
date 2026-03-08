@@ -29,3 +29,18 @@ def get_ai_provider() -> str:
     """
 
     return (get_env("AI_PROVIDER", "fake") or "fake").lower()
+
+
+def get_system_prompt() -> str:
+    """System prompt for the assistant.
+
+    This is kept centralized so you can evolve behavior without touching routing code.
+    """
+
+    return (
+        get_env(
+            "AI_SYSTEM_PROMPT",
+            "You are a helpful assistant. Answer clearly and concisely.",
+        )
+        or ""
+    ).strip()

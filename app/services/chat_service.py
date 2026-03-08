@@ -7,6 +7,7 @@ from app.core.config import (
     get_openai_api_key,
     get_openai_base_url,
     get_openai_model,
+    get_system_prompt,
 )
 from app.schemas.chat import ChatRequest
 from app.services.fake_ai import generate_fake_ai_reply
@@ -26,6 +27,17 @@ def _to_openai_messages(payload: ChatRequest) -> list[dict[str, str]]:
 
     # payload.messages exists (validated by Pydantic)
     return [{"role": m.role.value, "content": m.content} for m in (payload.messages or [])]
+
+
+def _with_system_prompt(messages: list[dict[str, str]], system_prompt: str) -> list[dict[str, str]]:
+    system_prompt = (system_prompt or "").strip()
+    if not system_prompt:
+        return messages
+
+    if messages and messages[0].get("role") == "system":
+        return messages
+
+    return [{"role": "system", "content": system_prompt}] + messages
 
 
 def generate_reply(payload: ChatRequest) -> ChatResult:
@@ -55,7 +67,7 @@ def generate_reply(payload: ChatRequest) -> ChatResult:
 
     base_url = get_openai_base_url()
     model = get_openai_model()
-    messages = _to_openai_messages(payload)
+    messages = _with_system_prompt(_to_openai_messages(payload), get_system_prompt())
 
     try:
         reply, returned_model = create_chat_completion(
